@@ -1,22 +1,34 @@
 import paramiko
 import os
-from dotenv import load_dotenv
 import json
+import sys
+import requests
+
+from datetime import datetime
+from dotenv import load_dotenv
 
 load_dotenv()
 
-stats = []
-hosts = []
+date = datetime.now().strftime("%H-%d-%m")
+index = f"cavail-{date}"
+example_index = { "index": { "_index": index } }
+
 bannedStart = ["127","172","elastic","fias","rs"]
+hosts = []
+stats = []
+bulk = ""
 
 timeoutSSH=10
+port = os.getenv("RM_PORT")
+username = os.getenv("RM_USER")
+password = os.getenv("RM_PASSWD")
+
+ELASRIC_URL=os.getenv("ELASTIC_URL")
+ELASTIC_USR=os.getenv("ELASTIC_USR")
+ELASTIC_PSW=os.getenv("ELASTIC_PSW")
 
 def connectVM(ip, hostname):
     host = ip
-    port = os.getenv("RM_PORT")
-    username = os.getenv("RM_USER")
-    password = os.getenv("RM_PASSWD")
-
     example = { "VM": hostname, "IP": ip, "STATUS" : "", "STATUS_IPR_default": "" }
 
     try:
@@ -38,6 +50,7 @@ def connectVM(ip, hostname):
         example["STATUS"] = "ERROR"
         example["STATUS_IPR_default"] = "NONE"
 
+    print(example)
     stats.append(example)
     
 with open("./test.hosts","r", encoding="utf-8") as fileHosts:
@@ -65,4 +78,8 @@ with open("./test.hosts","r", encoding="utf-8") as fileHosts:
 for host in hosts:
     connectVM(host[0], host[1])
 
-print(stats)
+for vmstat in stats:
+    bulk += json.dumps(example_index) + "\n"
+    bulk += json.dumps(vmstat) + "\n"
+
+print(bulk)
