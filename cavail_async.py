@@ -4,10 +4,18 @@ import json
 import sys
 import requests
 
-from socket import timeout as SocketTimeout
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from dotenv import load_dotenv
+
+# #===================# MEMORY CHECK #===================#
+# import psutil
+# def get_memory_usage():
+#     process = psutil.Process(os.getpid())
+#     return process.memory_info().rss / 1024 / 1024
+
+# mem_start = get_memory_usage()
+# print(f"Memory at start: {mem_start:.2f} MB")
+# #======================================================#
 
 load_dotenv()
 
@@ -15,12 +23,12 @@ date = datetime.now().strftime("%H-%d-%m")
 index = f"cavail-{date}"
 example_index = { "index": { "_index": index } }
 
-bannedStart = ["127","172","elastic","fias","rs"]
+bannedStart = ["127","elastic","fias","rs"]
 hosts = []
 stats = []
 bulk = ""
 
-timeoutSSH=8
+timeoutSSH=10
 port = os.getenv("RM_PORT")
 username = os.getenv("RM_USER")
 password = os.getenv("RM_PASSWD")
@@ -48,18 +56,14 @@ def connectVM(ip, hostname):
             elif "DISABLE" in out:
                 example["STATUS_IPR_default"] = "DISABLE"
 
-    except SocketTimeout as error:
-        example["STATUS"] = "TIMEOUT"
-        example["STATUS_IPR_default"] = "NONE"
-
     except Exception as error:
         example["STATUS"] = "ERROR"
         example["STATUS_IPR_default"] = "NONE"
 
     print(example)
     stats.append(example)
-    
-with open("./test.hosts","r", encoding="utf-8") as fileHosts:
+
+with open("/etc/hosts","r", encoding="utf-8") as fileHosts:
     while True:
         hostAll = fileHosts.readline()
         if not hostAll:
@@ -73,7 +77,7 @@ with open("./test.hosts","r", encoding="utf-8") as fileHosts:
                 if hostAllSplit[0].startswith(deny) or hostAllSplit[1].startswith(deny):
                     TRIG = False
                     break
-            
+
             if TRIG:
                 pair = (hostAllSplit[0], hostAllSplit[1])
                 hosts.append(pair)
@@ -81,26 +85,17 @@ with open("./test.hosts","r", encoding="utf-8") as fileHosts:
         except ValueError:
             continue
 
-with ThreadPoolExecutor(max_workers=5) as executor:
-    for host in hosts:
-        executor.submit(connectVM, host[0], host[1])
+for host in hosts:
+    connectVM(host[0], host[1])
 
 for vmstat in stats:
     bulk += json.dumps(example_index) + "\n"
     bulk += json.dumps(vmstat) + "\n"
 
-print(f"\nJSON BULK ARRAY:\n{bulk}")
+print(bulk)
 
-url = f"{ELASRIC_URL}/{index}/_bulk"
-headers = {"Content-Type": "application/x-ndjson"}
-response = requests.post(
-    url,
-    headers=headers,
-    auth=(ELASTIC_USR, ELASTIC_PSW),
-    data=bulk
-)
-
-if response.status_code == 200:
-    print(f"SUCCESS: {response.status_code} - {response.text}")
-else:
-    print(f"ERROR: {response.status_code} - {response.text}")
+# #===================# MEMORY CHECK #===================#
+# mem_end = get_memory_usage()
+# print(f"Memory at end: {mem_end:.2f} MB")
+# print(f"Memory consumed: {mem_end - mem_start:.2f} MB")
+# #======================================================#
